@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timer LIVE Only</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:Arial,Helvetica,sans-serif}
+body{background:#fff;color:#111}
+.timer-only{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;width:100%;background:transparent}
+#heading{color:#fff;font-size:19px;line-height:1.1;font-weight:900;letter-spacing:.4px;white-space:nowrap;margin:0 0 13px;-webkit-text-stroke:3px #000;paint-order:stroke fill}
+#timer{color:#fff;font-size:clamp(48px,8vw,82px);line-height:1;font-weight:900;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums;-webkit-text-stroke:3px #000;paint-order:stroke fill}
+body.overlay{background:transparent!important;overflow:hidden}
+body.overlay .timer-only{min-height:0;height:auto;width:max-content;padding:4px;background:transparent}
+body.overlay #heading{font-size:19px;margin-bottom:13px}
+body.overlay #timer{font-size:72px}
+body.overlay .admin{display:none!important}
+.admin{max-width:520px;margin:24px auto;padding:18px;border:1px solid #ccc;border-radius:12px;background:#fff}
+h1{font-size:21px;margin:0 0 8px}
+p{font-size:13px;color:#555;line-height:1.45}
+input,button{font:inherit;width:100%;padding:11px;border-radius:7px;margin-top:9px}
+input{border:1px solid #aaa}
+button{border:0;background:#111;color:#fff;font-weight:800;cursor:pointer}
+button.end{background:#a31313}
+#status{font-size:12px;color:#444;margin-top:10px;overflow-wrap:anywhere}
+.preview{display:flex;flex-direction:column;align-items:center;padding:18px;text-align:center;margin:14px 0;background:transparent}
+#previewHeading{color:#fff;font-size:16px;font-weight:900;letter-spacing:.4px;margin:0 0 10px;-webkit-text-stroke:3px #000;paint-order:stroke fill}
+#previewTimer{color:#fff;font-size:42px;font-weight:900;letter-spacing:1px;font-variant-numeric:tabular-nums;-webkit-text-stroke:3px #000;paint-order:stroke fill}
+</style>
+</head>
+<body>
+<div class="timer-only"><div id="heading">NONOY LIVE STREAM TIME</div><div id="timer">00:00:00</div></div>
+
+<section class="admin" id="admin">
+<h1>Panel Admin Timer</h1>
+<p>Login untuk mengontrol timer. Halaman overlay hanya menampilkan angka dengan latar transparan.</p>
+<input id="email" type="email" placeholder="Email admin" autocomplete="username">
+<input id="password" type="password" placeholder="Password admin" autocomplete="current-password">
+<button id="login">LOGIN</button>
+<div id="controls" hidden>
+<div class="preview"><div id="previewHeading">NONOY LIVE STREAM TIME</div><div id="previewTimer">00:00:00</div></div>
+<button id="start">START LIVE</button>
+<button id="end" class="end">END LIVE / RESET KE NOL</button>
+<button id="logout" style="background:#666">LOGOUT</button>
+</div>
+<div id="status"></div>
+</section>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig={
+ apiKey:"AIzaSyDN3S--T-IuPEE5VLqMkfB7sdX9RbSDqPM",
+ authDomain:"antrian-nonoy-terbaru.firebaseapp.com",
+ databaseURL:"https://antrian-nonoy-terbaru-default-rtdb.asia-southeast1.firebasedatabase.app",
+ projectId:"antrian-nonoy-terbaru",
+ storageBucket:"antrian-nonoy-terbaru.firebasestorage.app",
+ messagingSenderId:"739994358918",
+ appId:"1:739994358918:web:cba47eea896a255f282d07",
+ measurementId:"G-SMLL4MLVR6"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.database();
+const timerRef=db.ref("timerOnly");
+const $=id=>document.getElementById(id);
+
+if(new URLSearchParams(location.search).get("overlay")==="1"){
+ document.body.classList.add("overlay");
+}
+
+let state={running:false,startAt:null};
+
+function formatTime(ms){
+ const total=Math.max(0,Math.floor(ms/1000));
+ const h=Math.floor(total/3600);
+ const m=Math.floor((total%3600)/60);
+ const s=total%60;
+ return [h,m,s].map(v=>String(v).padStart(2,"0")).join(":");
+}
+function renderTimer(){
+ const running=state.running===true && Number(state.startAt)>0;
+ const value=running?formatTime(Date.now()-Number(state.startAt)):"00:00:00";
+ $("timer").textContent=value;
+ $("previewTimer").textContent=value;
+}
+
+// Semua perangkat membaca nilai timer yang sama dari Firebase.
+timerRef.on("value",snapshot=>{
+ const data=snapshot.val();
+ state=data && data.running===true && Number(data.startAt)>0
+  ? {running:true,startAt:Number(data.startAt)}
+  : {running:false,startAt:null};
+ renderTimer();
+},error=>{
+ $("status").textContent="Tidak bisa membaca timer: "+error.message;
+});
+
+$("login").addEventListener("click",async()=>{
+ $("status").textContent="";
+ try{
+  await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value);
+ }catch(error){
+  $("status").textContent="Login gagal: "+error.message;
+ }
+});
+
+auth.onAuthStateChanged(user=>{
+ $("controls").hidden=!user;
+ $("login").hidden=!!user;
+ $("email").hidden=!!user;
+ $("password").hidden=!!user;
+ if(user) $("status").textContent="Admin berhasil login.";
+});
+
+$("start").addEventListener("click",async()=>{
+ try{
+  // Waktu mulai baru dibuat setiap kali START ditekan.
+  await timerRef.set({running:true,startAt:Date.now()});
+  $("status").textContent="Timer berjalan.";
+ }catch(error){
+  $("status").textContent="START gagal: "+error.message;
+ }
+});
+
+$("end").addEventListener("click",async()=>{
+ try{
+  // Status berhenti ditulis ke Firebase; semua overlay langsung menerima angka nol.
+  state={running:false,startAt:null};
+  renderTimer();
+  await timerRef.set({running:false,startAt:0,resetAt:Date.now()});
+  $("status").textContent="Timer berhasil di-reset ke 00:00:00.";
+ }catch(error){
+  $("status").textContent="RESET gagal: "+error.message;
+ }
+});
+
+$("logout").addEventListener("click",()=>auth.signOut());
+setInterval(renderTimer,250);
+renderTimer();
+</script>
+</body>
+</html>
